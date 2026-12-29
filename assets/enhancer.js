@@ -9877,6 +9877,18 @@
 
     if (!isUnverified) return;
 
+    // Do not cover the site's real verification page with a synthetic loader.
+    // The original page may contain an interactive security/ad check that must
+    // remain visible and usable inside the WebView.
+    if (document.documentElement) document.documentElement.classList.remove('nm-loader-active');
+    const staleVerificationLoader = document.getElementById('nm-seamless-loader');
+    if (staleVerificationLoader) staleVerificationLoader.remove();
+    if (loaderAnimControl && typeof loaderAnimControl.stop === 'function') {
+      loaderAnimControl.stop();
+      loaderAnimControl = null;
+    }
+    return;
+
     if (document.documentElement) document.documentElement.classList.add('nm-loader-active');
     if (!document.getElementById('nm-seamless-loader')) {
       const loader = document.createElement('div');
