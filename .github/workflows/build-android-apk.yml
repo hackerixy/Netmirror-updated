@@ -1,0 +1,42 @@
+name: Build Android APK
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'assets/**'
+      - 'smali/**'
+      - 'res/**'
+      - 'AndroidManifest.xml'
+      - 'apktool.yml'
+      - '.github/workflows/build-android-apk.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Install build tools
+        run: |
+          sdkmanager "build-tools;35.0.0"
+          curl -fL https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar -o /tmp/apktool.jar
+      - name: Rebuild APK
+        run: java -jar /tmp/apktool.jar b . -o /tmp/netmirror-unsigned.apk
+      - name: Align and sign
+        run: |
+          BT="$ANDROID_HOME/build-tools/35.0.0"
+          "$BT/zipalign" -p -f 4 /tmp/netmirror-unsigned.apk /tmp/netmirror-aligned.apk
+          keytool -genkeypair -v -keystore /tmp/debug.jks -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          "$BT/apksigner" sign --ks /tmp/debug.jks --ks-pass pass:android --key-pass pass:android --out NetMirror-Android.apk /tmp/netmirror-aligned.apk
+          "$BT/apksigner" verify --verbose NetMirror-Android.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NetMirror-Android
+          path: NetMirror-Android.apk
+          if-no-files-found: error
