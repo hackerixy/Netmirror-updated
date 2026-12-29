@@ -9965,10 +9965,10 @@
       return cfg.msite + '?' + encodeURIComponent(cfg.qury) + '=' + encodeURIComponent(addhash) + '&a=y&t=' + Math.random();
     }
 
-    let activeIframe = null;
     function triggerVerificationHit() {
       const targetUrl = buildVerifyUrl();
-      // Primary HTTP GET reaches subdomain even if subsequent 301 ad target is blocked/throttled
+      // Send one credentialed request. The previous fetch + hidden iframe pair
+      // requested the same verification URL twice and could trigger server rate limits.
       try {
         fetch(targetUrl, {
           method: 'GET',
@@ -9977,15 +9977,6 @@
           cache: 'no-store'
         }).catch(function () {});
       } catch (e) {}
-      // Secondary hidden iframe (positioned inside viewport so WebView never freezes timers/loads)
-      try {
-        if (!activeIframe) {
-          activeIframe = document.createElement('iframe');
-          activeIframe.style.cssText = 'position:fixed;top:0;left:0;width:2px;height:2px;opacity:0.01;pointer-events:none;z-index:-1;';
-          document.body.appendChild(activeIframe);
-        }
-        activeIframe.src = targetUrl;
-      } catch (e2) {}
     }
 
     triggerVerificationHit();
@@ -10019,12 +10010,12 @@
       if (elapsedSec >= 1) {
         updateLoaderProgress('Activating session (' + elapsedSec + 's)...', pct);
       }
-      if (elapsedSec >= 8 && !rehitAt12Done && rehitCount < 6) {
+      if (elapsedSec >= 12 && !rehitAt12Done && rehitCount < 2) {
         rehitAt12Done = true;
         rehitCount++;
         triggerVerificationHit();
       }
-      if (elapsedSec >= 18 && !rehitAt24Done && rehitCount < 6) {
+      if (elapsedSec >= 24 && !rehitAt24Done && rehitCount < 2) {
         rehitAt24Done = true;
         rehitCount++;
         triggerVerificationHit();
@@ -10032,8 +10023,7 @@
       if (elapsedSec >= 48) {
         stopBypassTimers();
         // Stop automatic reloads after a failed verification.
-        if (activeIframe) { activeIframe.remove(); activeIframe = null; }
-        updateLoaderProgress('Verification timed out. Tap Retry Connection.');
+         updateLoaderProgress('Verification timed out. Tap Retry Connection.');
         const rb = document.getElementById('nm-loader-retry');
         if (rb) rb.style.display = 'inline-block';
       }
@@ -10065,13 +10055,13 @@
 
       fetch(cfg.verifyUrl, fetchOpts)
       .then(function (r) {
-        if (timerId) clearTimeout(timerId);
         if (r.status === 429) {
           throw new Error('rate_limit');
         }
         return r.text();
       })
       .then(function (txt) {
+        if (timerId) clearTimeout(timerId);
         inFlight = false;
         if (stopped) return;
         let res = null;
@@ -10112,11 +10102,7 @@
           if (rb) rb.style.display = 'inline-block';
           return;
         }
-        if (res && res.c !== 'y' && rehitCount < 6) {
-          rehitCount++;
-          triggerVerificationHit();
-        }
-      })
+       })
       .catch(function (err) {
         if (timerId) clearTimeout(timerId);
         inFlight = false;
@@ -10134,7 +10120,7 @@
     ticker = setInterval(tickCounter, 1000);
     setTimeout(function () {
       pollVerify();
-      poller = setInterval(pollVerify, 1200);
+      poller = setInterval(pollVerify, 2500);
     }, 350);
   }
 
