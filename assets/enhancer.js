@@ -10031,15 +10031,8 @@
       }
       if (elapsedSec >= 48) {
         stopBypassTimers();
-        try { document.cookie = 'addhash=; path=/; max-age=0'; } catch (e) {}
-        let retryCount = 0;
-        try { retryCount = parseInt(sessionStorage.getItem('nm_bypass_autoretry_count') || '0', 10) || 0; } catch (e) {}
-        if (retryCount < 2) {
-          try { sessionStorage.setItem('nm_bypass_autoretry_count', String(retryCount + 1)); } catch (e) {}
-          updateLoaderProgress('Refreshing verification session...', 10);
-          setTimeout(function () { window.location.reload(); }, 400);
-          return;
-        }
+        // Stop automatic reloads after a failed verification.
+        if (activeIframe) { activeIframe.remove(); activeIframe = null; }
         updateLoaderProgress('Verification timed out. Tap Retry Connection.');
         const rb = document.getElementById('nm-loader-retry');
         if (rb) rb.style.display = 'inline-block';
@@ -10095,6 +10088,17 @@
           if (loaderAnimControl && typeof loaderAnimControl.finish === 'function') {
             loaderAnimControl.finish();
             navDelay = 180;
+          }
+          let alreadyNavigated = false;
+          try {
+            alreadyNavigated = sessionStorage.getItem('nm_verified_navigation') === addhash;
+            if (!alreadyNavigated) sessionStorage.setItem('nm_verified_navigation', addhash);
+          } catch (e) {}
+          if (alreadyNavigated) {
+            updateLoaderProgress('Session could not be confirmed. Tap Retry Connection.');
+            const rb = document.getElementById('nm-loader-retry');
+            if (rb) rb.style.display = 'inline-block';
+            return;
           }
           setTimeout(function () {
             window.location.replace(window.location.pathname + window.location.search);
