@@ -1,7 +1,7 @@
 name: Build Android APK
 on:
   push:
-    branches: [main]
+    branches: [main, feature/authorized-catalog]
     paths:
       - 'assets/**'
       - 'smali/**'
@@ -28,6 +28,8 @@ jobs:
         run: |
           sdkmanager "build-tools;35.0.0"
           curl -fL https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar -o /tmp/apktool.jar
+      - name: Validate injected JavaScript
+        run: node --check assets/enhancer.js
       - name: Rebuild APK
         run: java -jar /tmp/apktool.jar b . -o /tmp/netmirror-unsigned.apk
       - name: Align and sign

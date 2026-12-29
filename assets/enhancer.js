@@ -15698,3 +15698,101 @@
     document.addEventListener('DOMContentLoaded', ensureBackdropEl, { once: true });
   }
 })();
+
+
+/* Authorized Discover catalogue: TMDB metadata + official provider availability links.
+   No third-party stream extraction, playback proxying, or verification manipulation. */
+(function initAuthorizedDiscoverCatalog(){
+  'use strict';
+  if (window.__NM_AUTHORIZED_DISCOVER__) return;
+  window.__NM_AUTHORIZED_DISCOVER__ = true;
+  var KEY='nm_tmdb_v3_key', REGION='QA', IMG='https://image.tmdb.org/t/p/w500';
+  var css = [
+    '#nm-discover-launch{position:fixed;right:16px;bottom:calc(22px + env(safe-area-inset-bottom));z-index:2147483000;border:0;border-radius:999px;padding:12px 17px;background:#e50914;color:#fff;font:700 14px system-ui;box-shadow:0 8px 28px #0008;cursor:pointer}',
+    '#nm-discover-shade{position:fixed;inset:0;z-index:2147483001;background:#07070bf2;color:#fff;display:none;overflow:auto;font-family:system-ui,-apple-system,Segoe UI,sans-serif;padding:env(safe-area-inset-top) 16px calc(24px + env(safe-area-inset-bottom))}',
+    '#nm-discover-shade *{box-sizing:border-box}#nm-discover-head{position:sticky;top:0;background:#09090df2;padding:14px 0;display:flex;align-items:center;justify-content:space-between;z-index:2}',
+    '#nm-discover-head h2{font-size:21px;margin:0}#nm-discover-close{border:0;background:#292930;color:#fff;border-radius:50%;width:38px;height:38px;font-size:22px}',
+    '#nm-discover-tools{display:flex;gap:8px;margin:12px 0}#nm-discover-query{min-width:0;flex:1;background:#1d1d24;color:#fff;border:1px solid #393943;border-radius:12px;padding:12px;font-size:15px}',
+    '#nm-discover-search,#nm-discover-key{border:0;border-radius:12px;padding:0 14px;background:#e50914;color:#fff;font-weight:700}',
+    '#nm-discover-cats{display:flex;gap:8px;overflow:auto;padding:5px 0 14px}#nm-discover-cats button{white-space:nowrap;border:1px solid #393943;background:#17171d;color:#ddd;border-radius:999px;padding:8px 13px}#nm-discover-cats button.active{background:#e50914;border-color:#e50914;color:white}',
+    '#nm-discover-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}#nm-discover-card{min-width:0;background:#17171d;border:1px solid #292930;border-radius:13px;overflow:hidden}',
+    '#nm-discover-card img{display:block;width:100%;aspect-ratio:2/3;object-fit:cover;background:#25252c}#nm-discover-card .body{padding:10px}#nm-discover-card h3{font-size:14px;line-height:1.3;margin:0 0 6px}#nm-discover-card p{font-size:12px;line-height:1.45;color:#b9b9c2;margin:0 0 10px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}',
+    '#nm-discover-card a{display:inline-block;color:#fff;background:#303039;border-radius:8px;text-decoration:none;padding:8px 10px;font-size:12px;font-weight:700}',
+    '#nm-discover-status{color:#c7c7d0;font-size:13px;padding:12px 2px;line-height:1.5}#nm-discover-config{background:#17171d;border:1px solid #333;border-radius:13px;padding:14px;margin:12px 0}#nm-discover-config input{width:100%;padding:11px;border-radius:9px;border:1px solid #444;background:#0d0d12;color:white;margin:8px 0}#nm-discover-config small{color:#aaa;line-height:1.5;display:block}',
+    '@media(min-width:700px){#nm-discover-grid{grid-template-columns:repeat(4,minmax(0,1fr))}#nm-discover-shade{padding-left:5vw;padding-right:5vw}}'
+  ].join('');
+  function el(tag,attrs,parent){var n=document.createElement(tag);Object.keys(attrs||{}).forEach(function(k){if(k==='text')n.textContent=attrs[k];else n.setAttribute(k,attrs[k]);});if(parent)parent.appendChild(n);return n;}
+  function start(){
+    if(!document.body||document.getElementById('nm-discover-launch'))return;
+    var style=el('style',{text:css},document.head||document.documentElement);
+    var launch=el('button',{id:'nm-discover-launch',type:'button',text:'Discover'},document.body);
+    var shade=el('section',{id:'nm-discover-shade','aria-label':'Discover movies and series'},document.body);
+    var head=el('div',{id:'nm-discover-head'},shade);
+    el('h2',{text:'Discover'},head);
+    var close=el('button',{id:'nm-discover-close',type:'button',text:'×','aria-label':'Close'},head);
+    var config=el('div',{id:'nm-discover-config'},shade);
+    el('strong',{text:'Connect catalogue metadata'},config);
+    el('small',{text:'Enter your own TMDB API v3 key to load licensed metadata and availability information. Your key is stored only in this WebView on this device. No streams are extracted or played here.'},config);
+    var key=el('input',{type:'password',placeholder:'TMDB API key',autocomplete:'off'},config);
+    key.value=localStorage.getItem(KEY)||'';
+    var save=el('button',{id:'nm-discover-key',type:'button',text:'Save key'},config);
+    var tools=el('div',{id:'nm-discover-tools'},shade);
+    var query=el('input',{id:'nm-discover-query',type:'search',placeholder:'Search movies and series'},tools);
+    var search=el('button',{id:'nm-discover-search',type:'button',text:'Search'},tools);
+    var cats=el('div',{id:'nm-discover-cats'},shade);
+    var grid=el('div',{id:'nm-discover-grid'},shade);
+    var status=el('div',{id:'nm-discover-status',text:'Add a TMDB API key to load trending movies and series.'},shade);
+    var mode='all';
+    function setStatus(t){status.textContent=t;}
+    function clear(){while(grid.firstChild)grid.removeChild(grid.firstChild);}
+    function render(items){
+      clear();
+      if(!items||!items.length){setStatus('No titles found. Try another search.');return;}
+      setStatus(items.length+' titles');
+      items.forEach(function(item){
+        var type=item.media_type||(item.title?'movie':'tv');
+        var name=item.title||item.name||'Untitled';
+        var card=el('article',{id:'nm-discover-card'},grid);
+        var poster=item.poster_path?IMG+item.poster_path:'';
+        var img=el('img',{alt:name,loading:'lazy'},card);
+        if(poster)img.src=poster;else img.style.visibility='hidden';
+        var body=el('div',{class:'body'},card);
+        el('h3',{text:name},body);
+        el('p',{text:item.overview||'No description available.'},body);
+        var year=(item.release_date||item.first_air_date||'').slice(0,4);
+        el('p',{text:(type==='tv'?'Series':'Movie')+(year?' · '+year:'')},body);
+        el('a',{href:'https://www.themoviedb.org/'+(type==='tv'?'tv':'movie')+'/'+encodeURIComponent(item.id)+'/watch',target:'_blank',rel:'noopener noreferrer',text:'View legal watch options'},body);
+      });
+    }
+    function request(path){
+      var k=localStorage.getItem(KEY)||'';
+      if(!k){setStatus('Enter and save your TMDB API key first.');return;}
+      setStatus('Loading catalogue…');clear();
+      fetch('https://api.themoviedb.org/3'+path+(path.indexOf('?')>=0?'&':'?')+'api_key='+encodeURIComponent(k)+'&region='+REGION)
+        .then(function(r){if(!r.ok)throw new Error('TMDB returned HTTP '+r.status);return r.json();})
+        .then(function(data){render((data.results||[]).filter(function(x){return x.media_type!=='person';}));})
+        .catch(function(e){setStatus('Could not load catalogue: '+e.message+'. Check the key and network connection.');});
+    }
+    function addCat(label,value){
+      var b=el('button',{type:'button',text:label},cats);
+      if(value===mode)b.className='active';
+      b.addEventListener('click',function(){
+        mode=value;
+        Array.prototype.forEach.call(cats.children,function(x){x.classList.remove('active');});
+        b.classList.add('active');
+        if(value==='all')request('/trending/all/week');
+        else if(value==='movie')request('/trending/movie/week');
+        else request('/trending/tv/week');
+      });
+    }
+    addCat('Trending','all');addCat('Movies','movie');addCat('Series','tv');
+    function open(){shade.style.display='block';document.body.style.overflow='hidden';if(localStorage.getItem(KEY))request('/trending/all/week');}
+    function shut(){shade.style.display='none';document.body.style.overflow='';}
+    launch.addEventListener('click',open);close.addEventListener('click',shut);
+    save.addEventListener('click',function(){var v=key.value.trim();if(!v){localStorage.removeItem(KEY);setStatus('API key cleared.');return;}localStorage.setItem(KEY,v);setStatus('Key saved on this device. Loading catalogue…');request('/trending/all/week');});
+    function doSearch(){var q=query.value.trim();if(!q)return;request('/search/multi?query='+encodeURIComponent(q));}
+    search.addEventListener('click',doSearch);query.addEventListener('keydown',function(e){if(e.key==='Enter')doSearch();});
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
+  var tries=0;var retry=setInterval(function(){if(document.getElementById('nm-discover-launch')||tries++>20){clearInterval(retry);return;}start();},500);
+})();
